@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   getSnapshotsForRun: vi.fn(),
   autumnCheck: vi.fn(),
   createDataforseoClient: vi.fn(),
-  runLiveCheck: vi.fn(),
+  runQueuedCheck: vi.fn(),
   failRunIfActive: vi.fn(),
   captureServerEvent: vi.fn(),
   isHostedServerAuthMode: vi.fn(),
@@ -32,8 +32,7 @@ vi.mock("@/server/features/rank-tracking/services/rankCheckRunGuards", () => ({
   failRunIfActive: mocks.failRunIfActive,
 }));
 vi.mock("@/server/workflows/rankCheckPaths", () => ({
-  runLiveCheck: mocks.runLiveCheck,
-  runQueuedCheck: vi.fn(),
+  runQueuedCheck: mocks.runQueuedCheck,
 }));
 vi.mock("@/server/workflows/pgStep", () => ({
   pgStep: (
@@ -115,7 +114,7 @@ describe("rank check workflow credit ceiling", () => {
   });
 
   it("rejects a keyword-list race before balance or DataForSEO calls", async () => {
-    mocks.getKeywordsForConfig.mockResolvedValue(keywords(5));
+    mocks.getKeywordsForConfig.mockResolvedValue(keywords(20));
 
     await expect(runWorkflow({ maxCostCredits: 12 })).rejects.toMatchObject({
       code: "VALIDATION_ERROR",
@@ -123,14 +122,14 @@ describe("rank check workflow credit ceiling", () => {
 
     expect(mocks.autumnCheck).not.toHaveBeenCalled();
     expect(mocks.createDataforseoClient).not.toHaveBeenCalled();
-    expect(mocks.runLiveCheck).not.toHaveBeenCalled();
+    expect(mocks.runQueuedCheck).not.toHaveBeenCalled();
   });
 
   // Exactly at the ceiling is approved (the guard is strictly greater), and
   // callers without a ceiling — every scheduled check — must not be treated
   // as approving zero credits.
   it.each([
-    ["at the approved ceiling", 12, 4],
+    ["at the approved ceiling", 12, 15],
     ["without a ceiling", undefined, 5],
   ])("checks the reloaded list %s", async (_label, maxCostCredits, count) => {
     mocks.getKeywordsForConfig.mockResolvedValue(keywords(count));
@@ -140,7 +139,7 @@ describe("rank check workflow credit ceiling", () => {
     expect(mocks.updateRun).toHaveBeenCalledWith("run_1", {
       keywordsTotal: count,
     });
-    expect(mocks.runLiveCheck).toHaveBeenCalledWith(
+    expect(mocks.runQueuedCheck).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ keywords: keywords(count) }),
     );

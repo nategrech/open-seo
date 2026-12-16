@@ -133,38 +133,6 @@ async function checkBatchLive(
   return results.length;
 }
 
-/**
- * Check keywords via Live API, parallel devices per keyword, real-time progress.
- * Snapshots are written incrementally after each batch so partial results
- * survive batch failures. ~6s per keyword batch.
- * Each batch is billed with one credit hold and one settle (checkBatchLive).
- */
-export async function runLiveCheck(
-  step: WorkflowStep,
-  ctx: CheckContext,
-): Promise<void> {
-  for (let i = 0; i < ctx.keywords.length; i += KEYWORDS_PER_BATCH) {
-    const keywordBatch = ctx.keywords.slice(i, i + KEYWORDS_PER_BATCH);
-    const batchTasks = expandToTaskInputs(keywordBatch, ctx.devices);
-    const batchIndex = Math.floor(i / KEYWORDS_PER_BATCH);
-    const keywordsChecked = i + keywordBatch.length;
-
-    await pgStep(
-      step,
-      `live-batch-${batchIndex}`,
-      SINGLE_ATTEMPT_STEP_CONFIG,
-      async () => {
-        const written = await checkBatchLive(ctx, batchTasks);
-        // Progress for the UI; finalize recounts from the DB anyway.
-        await RankTrackingRepository.updateRun(ctx.runId, {
-          keywordsChecked,
-        });
-        return written;
-      },
-    );
-  }
-}
-
 // Poll cadence for queued tasks. Standard-priority tasks complete in ~5
 // minutes on average, so the first check waits 4 minutes; cumulative waits are
 // 4 / 6 / 8 / 10 / 12 / 15 minutes, after which stragglers fall back to the
